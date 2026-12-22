@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <title>Aqua Rush</title>
+  <link rel="icon" href="data:," />
+</head>
+<body data-screen="home">
+  <canvas id="view" aria-label="Vue du jeu"></canvas>
+
+  <aside id="wallet" class="on-home on-garage" aria-label="Progression">
+    <div><b id="level"></b><div class="bar"><i id="xp"></i></div><small id="xp-text"></small></div>
+    <div class="coins"><i class="coin"></i><b id="coins"></b></div>
+  </aside>
+
+  <main id="home" class="screen on-home">
+    <h1><span>Aqua</span><span>Rush</span></h1>
+    <div class="stack">
+      <p id="circuit"></p>
+      <div id="difficulty" class="chips" role="group" aria-label="Difficulté"></div>
+      <div class="row">
+        <button class="go" data-do="race" type="button">Courir</button>
+        <button class="alt" data-do="garage" type="button">Garage</button>
+        <button class="alt" data-do="free" type="button">Conduite libre</button>
+      </div>
+    </div>
+  </main>
+
+  <section id="garage" class="screen on-garage" aria-label="Garage">
+    <div class="panel">
+      <div id="vehicles" class="chips" role="group" aria-label="Véhicule"></div>
+      <h2 id="v-name"></h2>
+      <p id="v-text"></p>
+      <div id="stats"></div>
+      <div id="colors" role="group" aria-label="Couleur"></div>
+      <p id="g-note" role="status"></p>
+      <div class="row">
+        <button class="go" data-do="race" type="button">Courir</button>
+        <button class="alt" data-do="home" type="button">Retour</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="hud" class="on-race on-pause">
+    <div class="place"><strong id="pos"></strong><span id="lap"></span><span id="clock"></span><span class="coins"><i class="coin"></i><b id="r-coins">0</b></span></div>
+    <div class="speed"><strong id="speed">0</strong><span>km/h</span></div>
+    <canvas id="map" width="300" height="300" aria-hidden="true"></canvas>
+    <div id="arrow" aria-hidden="true"><i></i></div>
+    <div id="center">
+      <div id="tags"><b id="surf">Surf</b><b id="draft">Aspiration</b></div>
+      <div class="meter"><div class="bar turbo"><i id="turbo"></i></div><div class="bar drift"><i id="drift"></i></div></div>
+      <div id="item"></div>
+    </div>
+    <div id="count"></div>
+    <div id="toast" role="status"></div>
+    <dl id="help">
+      <div><dt>Flèches / ZQSD</dt><dd>Piloter</dd></div>
+      <div><dt>Maj en virage</dt><dd>Déraper, puis boost</dd></div>
+      <div><dt>Espace</dt><dd>Sauter ; en l’air : figure</dd></div>
+      <div><dt>X</dt><dd>Turbo</dd></div>
+      <div><dt>C</dt><dd>Utiliser le bonus</dd></div>
+      <div><dt>R / Échap</dt><dd>Se replacer / pause</dd></div>
+    </dl>
+    <div id="touch">
+      <div id="steer"><b></b></div>
+      <button id="t-turbo" type="button">Turbo</button>
+      <button id="t-jump" type="button">Saut</button>
+      <button id="t-drift" type="button">Dérape</button>
+      <button id="t-item" type="button">Bonus</button>
+      <button id="t-brake" type="button">Frein</button>
+      <button id="t-pause" data-do="pause" type="button" aria-label="Pause">II</button>
+    </div>
+  </div>
+
+  <section id="pause" class="screen on-pause" aria-label="Pause">
+    <div class="panel">
+      <h2>Pause</h2>
+      <div class="col">
+        <button class="go" data-do="resume" type="button">Reprendre</button>
+        <button class="alt" data-do="again" type="button">Recommencer</button>
+        <button class="alt" data-do="home" type="button">Quitter</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="results" class="screen on-results" aria-label="Résultats">
+    <div class="panel">
+      <h2 id="r-title"></h2>
+      <ol id="r-list"></ol>
+      <ul id="r-stars"></ul>
+      <p id="r-gain"></p>
+      <p id="r-unlock"></p>
+      <div class="row">
+        <button class="go" data-do="race" type="button">Rejouer</button>
+        <button class="alt" data-do="garage" type="button">Garage</button>
+        <button class="alt" data-do="home" type="button">Accueil</button>
+      </div>
+    </div>
+  </section>
+
+  <nav id="options"><button id="sound" type="button"></button><button id="quality" type="button"></button></nav>
+  <output id="fps" hidden></output>
+  <p id="rotate">Tourne ton téléphone en paysage pour jouer.</p>
+  <p id="error" hidden>Impossible de démarrer la 3D. Mets à jour ton navigateur ou active l'accélération matérielle (WebGL 2), puis recharge la page.</p>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
