@@ -1,5 +1,6 @@
 // Surface de l'eau : vagues, couleur selon la profondeur, reflets, écume et sillages persistants.
 import * as THREE from 'three';
+import type { Theme } from './maps.ts';
 import { MAP_RES, MAP_SIZE } from './terrain.ts';
 import { HORIZON, SUN_DIR } from './world.ts';
 import { WAVES_GLSL, sea } from './waves.ts';
@@ -159,16 +160,29 @@ export class Water {
   private cell = 1;
   private target = new THREE.Vector3();
 
-  constructor(sky: THREE.CubeTexture, heightMap: THREE.Texture) {
+  /** Change d'île : ciel, relief, couleurs ; `under` : la surface est vue par-dessous. */
+  setMap(sky: THREE.CubeTexture, heightMap: THREE.Texture, T: Theme, fog: [number, number], under: boolean) {
+    const u = this.uniforms;
+    u.uGround.value?.dispose();
+    u.uSky.value = sky; u.uGround.value = heightMap; u.uLight.value = T.light; u.uFog.value.set(...fog); u.uAmp.value = sea.amp; u.uUnder.value = under ? 1 : 0;
+    u.uShallow.value.setRGB(...T.shallow); u.uMid.value.setRGB(...T.mid); u.uDeep.value.setRGB(...T.deep);
+    u.uGlint.value.setRGB(...T.sunColor).multiplyScalar(T.sunPower / 3.1);
+    this.under = under; this.mesh.material.side = under ? THREE.DoubleSide : THREE.FrontSide;
+  }
+  private under = false;
+
+  constructor() {
     this.uniforms = {
-      uTime: { value: 0 }, uTide: { value: 0 }, uSky: { value: sky }, uGround: { value: heightMap }, uDetail: { value: detailTexture() },
+      uTime: { value: 0 }, uTide: { value: 0 }, uSky: { value: null as THREE.CubeTexture | null }, uGround: { value: null as THREE.Texture | null }, uDetail: { value: detailTexture() },
       uWake: { value: null as THREE.Texture | null }, uWakeCenter: { value: new THREE.Vector2() },
       uSun: { value: SUN_DIR }, uHorizon: { value: HORIZON },
+      uShallow: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uGlint: { value: new THREE.Color() },
+      uLight: { value: 1 }, uFog: { value: new THREE.Vector2(350, 2400) }, uAmp: { value: 1 }, uUnder: { value: 0 },
       uSki: { value: new THREE.Vector4() }, uSkiShade: { value: 1 },
       uMirror: { value: null as THREE.Texture | null }, uMirrorMat: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 },
     };
     const common = /* glsl */ `
-      uniform float uTime, uTide; uniform sampler2D uGround, uWake; uniform vec2 uWakeCenter;
+      uniform float uTime, uTide, uAmp; uniform sampler2D uGround, uWake; uniform vec2 uWakeCenter;
       ${WAVES_GLSL}
       float depthAt(vec2 p){ return uTide - texture2D(uGround, ((p + ${MAP_SIZE / 2}.0) * ${((MAP_RES - 1) / MAP_SIZE).toFixed(8)} + 0.5) / ${MAP_RES}.0).r; }
       vec2 wakeAt(vec2 p){ vec2 d = abs(p - uWakeCenter); float m = 1.0 - smoothstep(${(WAKE_SIZE * 0.4).toFixed(1)}, ${(WAKE_SIZE * 0.49).toFixed(1)}, max(d.x,d.y));
@@ -180,17 +194,17 @@ export class Water {
         void main(){
           vec3 w = (modelMatrix * vec4(position,1.0)).xyz;
           float far = 1.0 - smoothstep(260.0, 900.0, distance(w.xz, cameraPosition.xz));
-          w.y = waves(w.xz, uTime).x * shoreFactor(depthAt(w.xz)) * far + wakeAt(w.xz).g * 0.42 + uTide;
+          w.y = waves(w.xz, uTime).x * shoreFactor(depthAt(w.xz)) * uAmp * far + wakeAt(w.xz).g * 0.42 + uTide;
           vW = w;
           gl_Position = projectionMatrix * viewMatrix * vec4(w,1.0);
         }`,
       fragmentShader: common + /* glsl */ `
         varying vec3 vW;
         uniform samplerCube uSky; uniform sampler2D uDetail, uMirror; uniform mat4 uMirrorMat;
-        uniform float uMirrorOn, uSkiShade; uniform vec3 uSun, uHorizon; uniform vec4 uSki;
+        uniform float uMirrorOn, uSkiShade, uLight, uUnder; uniform vec2 uFog; uniform vec3 uSun, uHorizon, uShallow, uMid, uDeep, uGlint; uniform vec4 uSki;
         void main(){
           vec2 p = vW.xz; vec3 toCam = cameraPosition - vW; float dist = length(toCam); vec3 V = toCam / dist;
-          float depth = depthAt(p), shore = shoreFactor(depth);
+          float depth = depthAt(p), shore = shoreFactor(depth) * uAmp;
           vec3 wv = waves(p, uTime) * shore;
           vec2 wake = wakeAt(p);
 
@@ -204,6 +218,17 @@ export class Water {
             slope += vec2(wakeAt(p+vec2(e,0)).g - wakeAt(p-vec2(e,0)).g, wakeAt(p+vec2(0,e)).g - wakeAt(p-vec2(0,e)).g) * 0.42;
           }
           vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
+          if (uUnder > 0.5) { // surface vue du dessous : fenêtre de lumière au zénith, miroir sombre ailleurs
+            vec3 L = normalize(vec3(-V.x + slope.x*1.6, max(-V.y, 0.02), -V.z + slope.y*1.6));
+            float win = smoothstep(0.42, 0.8, L.y), g = pow(max(dot(L, uSun),0.0), 24.0);
+            float web = texture2D(uDetail, p*0.05 + rip*0.12).b;
+            vec3 c = mix(uMid*1.3, uShallow*1.25 + uGlint*0.25, win) + uGlint*(g*1.4 + pow(web,3.0)*0.35*(0.3+win));
+            c = mix(c, uHorizon, smoothstep(uFog.x, uFog.y, dist));
+            gl_FragColor = vec4(c, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            return;
+          }
           float NV = max(dot(N,V), 0.02);
           float fres = 0.02 + 0.98 * pow(1.0 - NV, 5.0);
           fres *= mix(1.0, 0.62, smoothstep(60.0, 700.0, dist)); // la rugosité au loin adoucit le miroir
@@ -218,11 +243,11 @@ export class Water {
           }
 
           // Couleur propre de l'eau
-          vec3 body = mix(vec3(0.05,0.62,0.58), vec3(0.0,0.255,0.40), 1.0 - exp(-max(depth,0.0)*0.34));
-          body = mix(body, vec3(0.003,0.10,0.245), 1.0 - exp(-max(depth-3.0,0.0)*0.17));
+          vec3 body = mix(uShallow, uMid, 1.0 - exp(-max(depth,0.0)*0.34));
+          body = mix(body, uDeep, 1.0 - exp(-max(depth-3.0,0.0)*0.17));
           float back = pow(max(dot(V, -normalize(vec3(uSun.x,0.0,uSun.z))), 0.0), 2.0);
-          float crest = smoothstep(-0.1, 1.5, wv.x);
-          body += vec3(0.0,0.30,0.27) * crest * (0.28 + back*0.9);       // lumière à travers les crêtes
+          float crest = smoothstep(-0.1, 1.5 * max(uAmp, 1.0), wv.x);
+          body += uShallow * vec3(0.0,0.48,0.46) * crest * (0.28 + back*0.9);       // lumière à travers les crêtes
           body *= 0.8 + 0.4 * max(dot(N, uSun), 0.0);
 
           // Ombre du jet-ski
@@ -234,19 +259,20 @@ export class Water {
 
           // Scintillement du soleil
           float rs = max(dot(R, uSun), 0.0);
-          col += vec3(1.0,0.86,0.62) * (pow(rs, 700.0) * 9.0 + pow(rs, 70.0) * 0.32) * shade;
+          col += uGlint*vec3(1.0,0.91,0.73) * (pow(rs, 700.0) * 9.0 + pow(rs, 70.0) * 0.32) * shade;
 
           // Écume : crêtes, rivages, sillage
           float lace = texture2D(uDetail, p*0.11 + rip*0.03).b * 0.62 + texture2D(uDetail, p.yx*0.31 + 0.3).b * 0.38;
           float swash = sin(depth*3.2 + uTime*1.5 + texture2D(uDetail, p*0.012).b*4.0)*0.5+0.5;
-          float amount = smoothstep(0.75, 1.75, wv.x + length(wv.yz)*1.4) * 0.5
+          float A = 0.25 + 0.75 * max(uAmp, 1.0);                                       // tempête : seules les vraies crêtes moussent
+          float amount = smoothstep(0.75*A, 1.75*A, wv.x + length(wv.yz)*1.4) * 0.5
                        + (1.0 - smoothstep(0.0, 1.9, depth)) * (0.35 + 0.45*swash)
                        + wake.r;
           float foam = smoothstep(1.02 - amount, 1.42 - amount, lace + 0.12) * min(1.0, amount*2.0);
           foam = clamp(foam + smoothstep(0.72, 1.1, wake.r)*0.75, 0.0, 1.0) / (1.0 + dist*0.0016);
-          col = mix(col, vec3(0.80,0.90,0.96) * (0.60 + 0.30*max(dot(N,uSun),0.0)) * mix(shade,1.0,0.4), foam);
+          col = mix(col, uLight * vec3(0.80,0.90,0.96) * (0.60 + 0.30*max(dot(N,uSun),0.0)) * mix(shade,1.0,0.4), foam);
 
-          float fog = smoothstep(350.0, 2400.0, dist);
+          float fog = smoothstep(uFog.x, uFog.y, dist);
           col = mix(col, uHorizon, fog);
           float alpha = max(1.0 - exp(-max(depth,0.0)*0.62), max(fres, foam));
           alpha = max(alpha, 0.16) * smoothstep(-0.55, 0.12, depth);
@@ -281,7 +307,7 @@ export class Water {
 
   /** Reflet du décor : la scène vue depuis sous la surface, sans l'eau. */
   renderReflection(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[]) {
-    if (!this.reflection) return;
+    if (!this.reflection || this.under) return;
     const m = this.mirror;
     camera.getWorldDirection(this.target).add(camera.position);
     m.position.copy(camera.position).setY(2 * sea.tide - camera.position.y);

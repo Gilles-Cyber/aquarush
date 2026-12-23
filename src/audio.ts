@@ -38,13 +38,13 @@ export class Sound {
 
   setMuted(m: boolean) { this.muted = m; if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.5, this.ctx.currentTime, 0.05); }
 
-  drive(k: Ski, throttle: number, active: boolean) {
+  drive(k: Ski, throttle: number, active: boolean, beast = false) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, v = Math.min(k.speed / 40, 1.1), on = active ? 1 : 0, set = (p: AudioParam, x: number) => p.setTargetAtTime(x, t, 0.06);
     const f = 48 + v * 92 + throttle * 12 + (k.airborne ? 34 : 0) + (k.turboOn ? 14 : 0);
     set(this.engine.a.frequency, f); set(this.engine.b.frequency, f * 0.503);
     set(this.engine.filter.frequency, 260 + v * 900 + throttle * 350);
-    set(this.engine.gain.gain, on * (0.07 + throttle * 0.06 + v * 0.03));
+    set(this.engine.gain.gain, on * (beast ? 0 : 0.07 + throttle * 0.06 + v * 0.03));
     set(this.water.filter.frequency, 500 + v * 1500);
     set(this.water.gain.gain, on * (0.03 + (k.airborne ? 0 : v * 0.2 + (k.driftCharge > 0 ? 0.12 : 0))));
     set(this.jet.gain, on * (k.boost > 0 || k.turboOn ? 0.17 : 0));
@@ -73,11 +73,23 @@ export class Sound {
       case 'gate': n([660, 990], 0.07); break;
       case 'lap': n([523, 659, 784, 1046], 0.09, 0.2); break;
       case 'box': n([392, 523, 659, 880], 0.045, 0.12); break;
-      case 'ring': case 'boost': this.tone(180, 0.45, 0, 'sawtooth', 0.14, 900); break;
-      case 'use': n([659, 880, 1318], 0.05, 0.2); break;
+      case 'pad': case 'boost': case 'speed': this.tone(180, 0.45, 0, 'sawtooth', 0.14, 900); break;
+      case 'shield': n([659, 880, 1318], 0.05, 0.2); break;
       case 'trick': n([784, 988, 1318], 0.06, 0.18); break;
       case 'mine': case 'crash': this.tone(150, 0.5, 0, 'sawtooth', 0.3, 38); this.splash(12); break;
       case 'missed': n([330, 247], 0.14, 0.2, 'square', 0.1); break;
+      case 'wrong': n([392, 294, 220], 0.16, 0.24, 'square', 0.13); break;
+      case 'fire': case 'jetpack': this.tone(120, 0.7, 0, 'sawtooth', 0.2, 1400); this.splash(7); break;
+      case 'warn': n([988, 988, 988], 0.14, 0.09, 'square', 0.12); break;
+      case 'boom': this.tone(110, 0.7, 0, 'sawtooth', 0.32, 28); this.splash(13); break;
+      case 'touch': n([659, 880, 1318, 1760], 0.06, 0.18); break;
+      case 'bite': this.tone(520 + Math.random() * 260, 0.09, 0, 'square', 0.09, 180); this.splash(2.5); break;
+      case 'feast': n([784, 1046, 1318], 0.05, 0.14, 'sine', 0.2); break;
+      case 'frenzy': this.tone(90, 1.1, 0, 'sawtooth', 0.26, 520); n([523, 659, 784, 1046], 0.07, 0.24, 'square', 0.1); break;
+      case 'zone': this.tone(130, 2.2, 0, 'sine', 0.24, 82); this.tone(330, 1.8, 0.15, 'sine', 0.1, 392); this.tone(196, 2, 0.4, 'triangle', 0.08, 147); break; // chant de baleine
+      case 'hunt': [0, 0.5, 0.9, 1.2, 1.45, 1.65, 1.82].forEach((d) => { this.tone(73, 0.2, d, 'sawtooth', 0.26, 62); }); break;
+      case 'bitten': this.tone(200, 0.45, 0, 'sawtooth', 0.36, 32); this.splash(14); break;
+      case 'scared': case 'escaped': n([523, 784, 1046], 0.09, 0.22); break;
       case 'tide': n([392, 494, 587], 0.16, 0.5, 'sine', 0.2); break;
       case 'win': n([523, 659, 784, 1046, 784, 1046, 1318], 0.13, 0.32); break;
       case 'lose': n([523, 494, 440, 392], 0.16, 0.3); break;

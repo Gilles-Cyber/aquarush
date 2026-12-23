@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Ski, type Controls } from '../src/physics.ts';
-import { COLLIDERS, ISLANDS, groundHeight } from '../src/terrain.ts';
+import { COLLIDERS, MAP, groundHeight } from '../src/terrain.ts';
 import { sampleWaves } from '../src/waves.ts';
 
-const idle: Controls = { steer: 0, throttle: 0, brake: 0, drift: false, jump: false, turbo: false, item: false };
+const idle: Controls = { steer: 0, throttle: 0, brake: 0, drift: false, jump: false, turbo: false, item: false, up: 0 };
 function run(ski: Ski, seconds: number, c: Partial<Controls>, t0 = 0, each?: (t: number) => void) {
   for (let i = 1; i <= seconds * 60; i++) { ski.update(1 / 60, t0 + i / 60, { ...idle, ...c }); each?.(t0 + i / 60); }
 }
@@ -52,7 +52,7 @@ test('le dérapage donne un boost à la sortie', () => {
 });
 
 test('on ne traverse ni les îles ni les piliers, depuis tous les angles', () => {
-  for (const o of [...ISLANDS, ...COLLIDERS]) for (let a = 0; a < 8; a++) {
+  for (const o of [...MAP.islands, ...COLLIDERS]) for (let a = 0; a < 8; a++) {
     const ang = (a / 8) * Math.PI * 2, ski = new Ski(o.x + Math.sin(ang) * (o.r + 25), o.z + Math.cos(ang) * (o.r + 25), ang + Math.PI);
     if (groundHeight(ski.x, ski.z) > -4) continue;
     run(ski, 12, { throttle: 1 }, 0, () => {

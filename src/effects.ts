@@ -61,7 +61,8 @@ export class Spray {
     return new THREE.CanvasTexture(c);
   }
 
-  private emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, alpha: number) {
+  gravity = -11; // positive sous l'eau : les bulles remontent
+  emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, alpha: number) {
     const i = this.next; this.next = (this.next + 1) % this.limit;
     this.pos.set([x, y, z], i * 3); this.vel.set([vx, vy, vz], i * 3);
     this.info.set([size, alpha, Math.random()], i * 3);
@@ -69,13 +70,14 @@ export class Spray {
   }
 
   private burst(ski: Ski, power: number) {
+    const dry = ski.mode === 'sea' && ski.fly === 0;
     const n = Math.min(110, 25 + power * 7);
     for (let i = 0; i < n; i++) {
       const a = rand(0, 6.283), r = rand(0.4, 1.4), out = rand(1.5, 3 + power * 0.45);
-      this.emit(ski.x + Math.sin(a) * r, ski.water.h + 0.1, ski.z + Math.cos(a) * r,
+      this.emit(ski.x + Math.sin(a) * r, dry ? ski.water.h + 0.1 : ski.y, ski.z + Math.cos(a) * r,
         Math.sin(a) * out + ski.vx * 0.55, rand(1.5, 3 + power * 0.6), Math.cos(a) * out + ski.vz * 0.55, rand(0.5, 1.3), rand(0.5, 1.1), rand(0.4, 0.8));
     }
-    for (let i = 0; i < 14; i++) {
+    if (dry) for (let i = 0; i < 14; i++) {
       const a = (i / 14) * 6.283;
       this.ripples.push({ x: ski.x, z: ski.z, vx: Math.sin(a) * 5 + ski.vx * 0.2, vz: Math.cos(a) * 5 + ski.vz * 0.2, age: 0, life: 0.8, power: 0.9 });
     }
@@ -89,6 +91,17 @@ export class Spray {
     if (ski.landed > 2.5 && rate > 0.5) this.burst(ski, ski.landed);
     if (ski.bumped > 5 && rate > 0.5) this.burst(ski, ski.bumped * 0.5);
 
+    if (ski.mode !== 'sea' || ski.fly > 0) {
+      // Bulles sous l'eau ; fumée légère en vol, seulement pendant un boost
+      const deep = ski.mode === 'deep', fast = ski.boost > 0 || ski.turboOn;
+      e.carry += dt * rate * (deep ? 16 + 44 * k + (fast ? 70 : 0) : fast || ski.fly > 0 ? 45 : 0) * (this.limit / this.max);
+      while (e.carry >= 1) {
+        e.carry--;
+        const b = ski.spec.radius * 1.2 + 0.5;
+        this.emit(ski.x - s * b + rand(-0.5, 0.5), ski.y + rand(-0.1, 0.7), ski.z - c * b + rand(-0.5, 0.5), ski.vx * 0.25, rand(-0.5, 1), ski.vz * 0.25, deep ? rand(0.12, 0.42) : rand(0.5, 1), rand(0.6, 1.3), deep ? 0.7 : 0.35);
+      }
+      return;
+    }
     if (!ski.airborne && v > 2) {
       // Gerbes latérales et jet arrière
       e.carry += dt * rate * (30 + 330 * k * k + (ski.driftCharge > 0 ? 170 : 0)) * (this.limit / this.max);
@@ -138,13 +151,13 @@ export class Spray {
       if (this.life[i] <= 0) continue;
       const j = i * 3, drag = 1 - 1.1 * dt;
       this.life[i] -= dt;
-      this.vel[j] *= drag; this.vel[j + 2] *= drag; this.vel[j + 1] -= 11 * dt;
+      this.vel[j] *= drag; this.vel[j + 2] *= drag; this.vel[j + 1] += this.gravity * dt;
       this.pos[j] += this.vel[j] * dt; this.pos[j + 1] += this.vel[j + 1] * dt; this.pos[j + 2] += this.vel[j + 2] * dt;
       this.info[j] += dt * 1.1;
       this.info[j + 1] *= 1 - dt * (1.1 / this.span[i]);
       if (this.life[i] < 0.12) this.info[j + 1] *= 1 - Math.min(1, dt * 12);
       if (this.life[i] <= 0) { this.info[j + 1] = 0; continue; }
-      if (this.vel[j + 1] < 0 && (i & 3) === 0 && this.pos[j + 1] < 3.5) { // un quart des gouttes marque l'eau
+      if (this.gravity < -5 && this.vel[j + 1] < 0 && (i & 3) === 0 && this.pos[j + 1] < 3.5) { // un quart des gouttes marque l'eau
         if (this.pos[j + 1] < sampleWaves(this.pos[j], this.pos[j + 2], t, this.wave).h) {
           wakeMap.stamp(this.pos[j], this.pos[j + 2], 0.45, 0.32, 0);
           this.life[i] = this.info[j + 1] = 0;

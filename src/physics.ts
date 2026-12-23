@@ -1,10 +1,11 @@
 // Pilotage arcade, commun à tous les véhicules (leurs réglages sont dans vehicles.ts). Aucun rendu ici : testable sans navigateur.
+import type { Mode } from './maps.ts';
 import { COLLIDERS, WORLD_RADIUS, groundHeight } from './terrain.ts';
 import { RAMPS } from './track.ts';
 import { VEHICLES, type Spec } from './vehicles.ts';
 import { sampleWaves, sea, type WaveSample } from './waves.ts';
 
-export interface Controls { steer: number; throttle: number; brake: number; drift: boolean; jump: boolean; turbo: boolean; item: boolean }
+export interface Controls { steer: number; throttle: number; brake: number; drift: boolean; jump: boolean; turbo: boolean; item: boolean; up: number }
 
 const TRICK_TIME = 0.68;
 const STEP = 1 / 120;
@@ -23,9 +24,14 @@ export class Ski {
   turboOn = false;
   draft = false;   // aspiration derrière un adversaire
   shield = 0;      // secondes de bouclier
+  rage = 0;        // secondes de frénésie : invincible, et plus rapide
   speedScale = 1;  // niveau des adversaires
   trick: 0 | 1 | 2 = 0; // 1 : salto, 2 : vrille
   trickT = 0; trickDir = 1;
+  mode: Mode = 'sea';
+  fly = 0;         // secondes de jetpack restantes (mode mer)
+  assist = NaN;    // altitude suggérée par le parcours
+  wind = 0;        // 0..1 : le voilier est bien orienté
   private tricks = 0;
   tricked = 0; crashed = false;
   /** Évènements de la dernière mise à jour, consommés par les effets. */
@@ -50,6 +56,7 @@ export class Ski {
 
   /** Choc violent (mine, figure ratée) : le bouclier l'absorbe. */
   hit(keep: number, up: number) {
+    if (this.rage > 0) return;
     if (this.shield > 0) { this.shield = 0; return; }
     this.vx *= keep; this.vz *= keep; this.vy = Math.max(this.vy, up); this.boost = 0; this.crashed = true;
   }
@@ -57,6 +64,8 @@ export class Ski {
   reset(t: number) {
     this.x = this.safeX; this.z = this.safeZ; this.heading = this.safeH;
     this.y = sampleWaves(this.x, this.z, t, this.water).h + this.spec.ride;
+    if (this.mode !== 'sea') this.y = Number.isNaN(this.assist) ? (this.mode === 'air' ? 20 : -12) : this.assist;
+    this.fly = this.rage = 0;
     this.vx = this.vy = this.vz = this.yawRate = this.pitch = this.roll = 0;
     this.airTime = this.surf = this.boost = this.driftCharge = 0;
     this.trick = 0; this.tricks = 0; this.turboOn = this.airborne = false;
@@ -74,10 +83,55 @@ export class Ski {
     }
   }
 
+  /** Vol et plongée : direction, altitude, et rien d'autre à gérer. */
+  private glide(t: number, c: Controls) {
+    const P = this.spec, dt = STEP, s = Math.sin(this.heading), co = Math.cos(this.heading), ease = (k: number) => 1 - Math.exp(-dt * k);
+    const w = sampleWaves(this.x, this.z, t, this.water);
+    let vf = this.vx * s + this.vz * co, vl = -this.vx * co + this.vz * s;
+    this.steer += (c.steer - this.steer) * ease(8);
+    this.boost = Math.max(0, this.boost - dt); this.shield = Math.max(0, this.shield - dt); this.fly = Math.max(0, this.fly - dt); this.rage = Math.max(0, this.rage - dt);
+    if (this.rage > 0) this.boost = Math.max(this.boost, 0.2);
+    this.turboOn = c.turbo && this.turbo > (this.turboOn ? 0 : 0.08) && vf > 3;
+    this.turbo = this.turboOn ? Math.max(0, this.turbo - dt * 0.36) : Math.min(1, this.turbo + dt * (0.035 + Math.abs(this.steer) * 0.03 + (this.draft ? 0.12 : 0)));
+    const fast = this.boost > 0 || this.turboOn, max = (P.maxSpeed + (this.draft ? 2 : 0) + (fast ? 9 * P.turbo : 0)) * this.speedScale;
+    vf += c.throttle * (P.thrust + (fast ? 14 * P.turbo : 0)) * (1 - clamp(vf / max, 0, 1.6) ** 2) * dt;
+    if (c.brake) vf -= (vf > 0.5 ? P.brake : P.reverse * clamp(1 + vf / 7, 0, 1)) * c.brake * dt;
+    vf *= 1 - (c.throttle ? 0.05 : 0.3) * dt;
+    vl *= Math.exp(-P.grip * 0.8 * dt);
+    const k = clamp(Math.abs(vf) / P.maxSpeed, 0, 1);
+    this.yawRate += (-this.steer * (P.turnSlow + (P.turnFast - P.turnSlow) * k) * 1.05 * clamp(Math.abs(vf) / 6, 0.4, 1) - this.yawRate) * ease(6);
+    // Altitude : aux commandes, sinon retour doux vers la ligne du parcours
+    const goal = c.up ? c.up * P.climb : Number.isNaN(this.assist) ? 0 : clamp((this.assist - this.y) * 1.2, -12, 12);
+    this.vy += (goal - this.vy) * ease(4.5);
+    this.vx = s * vf - co * vl; this.vz = co * vf + s * vl;
+    this.heading += this.yawRate * dt;
+    this.x += this.vx * dt; this.y += this.vy * dt; this.z += this.vz * dt;
+    const ground = groundHeight(this.x, this.z);
+    if (this.mode === 'deep') {
+      const top = sea.tide - 2;
+      if (ground + 1.8 > top) this.collide(w.h);
+      if (this.y < ground + 1.8) { this.y = ground + 1.8; this.vy = Math.max(this.vy, 0); }
+      if (this.y > top) { this.y = top; this.vy = Math.min(this.vy, 0); }
+    } else {
+      const low = Math.max(ground + 2.5, w.h + 1.6);
+      if (this.y < low) { this.y = low; this.vy = Math.max(this.vy, 3); }
+      if (this.y > 75) { this.y = 75; this.vy = Math.min(this.vy, 0); }
+    }
+    this.collidePillars(20);
+    this.bounds();
+    this.pitch += (clamp(-this.vy / Math.max(vf, 14), -0.7, 0.7) * 0.9 - (fast ? 0.04 : 0) - this.pitch) * ease(6);
+    this.roll += (this.steer * (0.2 + 0.55 * k) - this.roll) * ease(6);
+    this.airborne = false; this.airTime = this.surf = this.driftCharge = 0; this.trick = 0; this.tricks = 0;
+    this.jumpHeld = c.jump;
+    if (this.mode === 'sea' && this.fly === 0) { this.airborne = true; this.vy = Math.max(this.vy, 0); }
+  }
+
   private step(t: number, c: Controls) {
+    if (this.mode !== 'sea' || this.fly > 0) { this.glide(t, c); return; }
     const P = this.spec, dt = STEP;
     const s = Math.sin(this.heading), co = Math.cos(this.heading);
     const w = sampleWaves(this.x, this.z, t, this.water);
+    if (P.land) this.onBeach(w);
     this.onRamp(w);
     let vf = this.vx * s + this.vz * co;
     let vl = -this.vx * co + this.vz * s; // positif vers la droite
@@ -128,8 +182,11 @@ export class Ski {
     if (this.turboOn) this.turbo = Math.max(0, this.turbo - dt * 0.36);
     else this.turbo = Math.min(1, this.turbo + dt * (this.surf * 0.09 + (drifting ? 0.14 : 0) + (this.draft ? 0.12 : 0)));
 
+    // Vent arrière ou de travers : le voilier accélère et recharge
+    this.wind = P.sail ? clamp(0.75 + 0.6 * Math.cos(this.heading - 0.6), 0, 1) : 0;
+    if (P.sail) this.turbo = Math.min(1, this.turbo + dt * this.wind * 0.05);
     const fast = this.boost > 0 || this.turboOn;
-    const max = (P.maxSpeed + this.surf * 5 + (this.draft ? 2 : 0) + (fast ? 9 * P.turbo : 0)) * this.speedScale;
+    const max = (P.maxSpeed + this.wind * 3.5 + this.surf * 5 + (this.draft ? 2 : 0) + (fast ? 9 * P.turbo : 0)) * this.speedScale;
     if (water) {
       const push = P.thrust + this.surf * 5 + (fast ? 14 * P.turbo : 0);
       vf += c.throttle * push * (1 - clamp(vf / max, 0, 1.6) ** 2) * dt;
@@ -163,6 +220,15 @@ export class Ski {
     this.collide(w.h);
   }
 
+  /** L'Aqua-Car roule sur le sable. */
+  private onBeach(w: WaveSample) {
+    const h = groundHeight(this.x, this.z) + 0.25;
+    if (h < w.h) return;
+    w.h = h; w.dt = 0;
+    w.gx = (groundHeight(this.x + 2, this.z) - groundHeight(this.x - 2, this.z)) / 4;
+    w.gz = (groundHeight(this.x, this.z + 2) - groundHeight(this.x, this.z - 2)) / 4;
+  }
+
   /** Un tremplin remplace localement la surface de l'eau. */
   private onRamp(w: WaveSample) {
     for (const r of RAMPS) {
@@ -184,22 +250,30 @@ export class Ski {
   }
 
   private collide(waterH: number) {
-    const ground = groundHeight(this.x, this.z), level = ground - sea.tide;
+    const ground = groundHeight(this.x, this.z), level = ground - sea.tide - (this.spec.land && this.mode === 'sea' ? 3.6 : 0);
     if (level > -0.7) {
       const e = 2;
       const gx = groundHeight(this.x + e, this.z) - groundHeight(this.x - e, this.z);
       const gz = groundHeight(this.x, this.z + e) - groundHeight(this.x, this.z - e);
       const l = Math.hypot(gx, gz) || 1;
       this.pushOut(-gx / l, -gz / l, Math.min((level + 0.7) * 0.5, 0.4));
-      if (this.y < ground + 0.1) { this.y = ground + 0.1; this.vy = Math.max(this.vy, 0); }
+      if (this.mode === 'sea' && this.y < ground + 0.1) { this.y = ground + 0.1; this.vy = Math.max(this.vy, 0); }
     } else if (level < -4 && this.speed > 8) {
       this.safeX = this.x; this.safeZ = this.z; this.safeH = this.heading;
     }
-    if (this.y < waterH + 10) for (const o of COLLIDERS) {
+    this.collidePillars(waterH + 10);
+    this.bounds();
+  }
+
+  private collidePillars(top: number) {
+    if (this.y < top) for (const o of COLLIDERS) {
       const dx = this.x - o.x, dz = this.z - o.z, d = Math.hypot(dx, dz) || 1;
       if (d < o.r + 1) this.pushOut(dx / d, dz / d, o.r + 1 - d);
     }
-    // Limite du monde : un courant ramène vers la baie
+  }
+
+  /** Limite du monde : un courant ramène vers la baie. */
+  private bounds() {
     const r = Math.hypot(this.x, this.z);
     if (r > WORLD_RADIUS) {
       const f = (r - WORLD_RADIUS) * 1.2 * STEP;

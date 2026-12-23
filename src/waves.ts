@@ -15,8 +15,8 @@ const WAVES = [
   return { dx: Math.sin(angle), dz: Math.cos(angle), k, w: Math.sqrt(G * k), a: amp * 2 };
 });
 
-/** Niveau de la marée, commun à la physique et au rendu. */
-export const sea = { tide: 0 };
+/** Marée et force de la houle, commun à la physique et au rendu. */
+export const sea = { tide: 0, amp: 1 };
 
 export interface WaveSample { h: number; gx: number; gz: number; dt: number }
 
@@ -27,7 +27,7 @@ export function shoreFactor(depth: number): number {
 }
 
 export function sampleWaves(x: number, z: number, t: number, out: WaveSample): WaveSample {
-  const f = shoreFactor(sea.tide - groundHeight(x, z));
+  const f = shoreFactor(sea.tide - groundHeight(x, z)) * sea.amp;
   let h = 0, gx = 0, gz = 0, dt = 0;
   for (const w of WAVES) {
     const p = (w.dx * x + w.dz * z) * w.k - t * w.w;

@@ -4,62 +4,106 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <title>Aqua Rush</title>
-  <link rel="icon" href="data:," />
+  <meta name="description" content="Aqua Rush : course nautique arcade en 3D, sur l'eau, sous l'eau et dans les airs." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23071a33'/%3E%3Cpath d='M14 3 6 13h5l-2 8 9-11h-6z' fill='%23ffd23c'/%3E%3C/svg%3E" />
 </head>
-<body data-screen="home">
+<body data-screen="home" data-mode="sea">
   <canvas id="view" aria-label="Vue du jeu"></canvas>
 
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <defs>
+      <linearGradient id="g-aqua" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9f1ff" /><stop offset=".45" stop-color="#4fc3f7" /><stop offset="1" stop-color="#1573d6" /></linearGradient>
+      <linearGradient id="g-rush" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd84a" /><stop offset=".5" stop-color="#ff9a1e" /><stop offset="1" stop-color="#f4600c" /></linearGradient>
+      <linearGradient id="g-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe88a" /><stop offset="1" stop-color="#e38a10" /></linearGradient>
+    </defs>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M14 1 4 14h6l-2 9 11-14h-7z" /></symbol>
+    <symbol id="i-boost" viewBox="0 0 24 24"><path d="m12 2 9 8v5l-9-8-9 8v-5zm0 8 9 8v5l-9-8-9 8v-5z" /></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 1 3 4.5v7C3 17 7 21.3 12 23c5-1.7 9-6 9-11.5v-7z" /></symbol>
+    <symbol id="i-fish" viewBox="0 0 24 24"><path d="M1 6c2 1 3.500 2.500 4.500 4C8 6.500 11.5 5 15 5c4 0 7 3 8.500 7C22 16 19 19 15 19c-3.500 0-7-1.500-9.500-5C4.500 15.500 3 17 1 18c1-4 1-8 0-12z" /></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 10V7.500a6 6 0 0 1 12 0V10h2v12H4V10zm3 0h6V7.500a3 3 0 0 0-6 0z" /></symbol>
+    <symbol id="i-badge" viewBox="0 0 120 84">
+      <g fill="url(#g-gold)" stroke="#5a2c04" stroke-width="2.500" stroke-linejoin="round">
+        <path d="M40 30 4 14l6 14 28 14zM38 42 12 32l6 13 21 9zM40 54l-19-7 6 12 17 5zM80 30l36-16-6 14-28 14zM82 42l26-10-6 13-21 9zM80 54l19-7-6 12-17 5z" />
+        <path d="M60 3 32 18v32l28 28 28-28V18z" /></g>
+      <path d="M60 12 40 23v24l20 20 20-20V23z" fill="#a34f0a" /><path d="m60 20 5.800 12 13.200 1.800-9.600 9.200L71.800 56 60 49.700 48.200 56l2.400-13L41 33.800 54.200 32z" fill="#ffe27a" />
+    </symbol>
+  </svg>
+
   <aside id="wallet" class="on-home on-garage" aria-label="Progression">
-    <div><b id="level"></b><div class="bar"><i id="xp"></i></div><small id="xp-text"></small></div>
+    <svg class="badge" aria-hidden="true"><use href="#i-badge" /></svg>
+    <div><b id="level"></b><div class="bar xp"><i id="xp"></i><small id="xp-text"></small></div></div>
     <div class="coins"><i class="coin"></i><b id="coins"></b></div>
   </aside>
 
   <main id="home" class="screen on-home">
-    <h1><span>Aqua</span><span>Rush</span></h1>
-    <div class="stack">
-      <p id="circuit"></p>
-      <div id="difficulty" class="chips" role="group" aria-label="Difficulté"></div>
-      <div class="row">
+    <div class="hero">
+      <h1 aria-label="Aqua Rush">
+        <svg viewBox="0 0 640 330" aria-hidden="true">
+          <g transform="rotate(-7 320 165) skewX(-14)" font-family="'Arial Black','Roboto','Helvetica Neue',Impact,sans-serif" font-weight="900" font-size="150" stroke-linejoin="round" paint-order="stroke">
+            <g fill="#04132b" stroke="#04132b" stroke-width="20"><path d="M36 150 190 62l-60 74zM10 196l200-44-70 52zM96 292l190-44-70 58z" /></g>
+            <path d="M36 150 190 62l-60 74z" fill="#1d86e0" /><path d="M10 196l200-44-70 52z" fill="#4fc3f7" /><path d="M96 292l190-44-70 58z" fill="#ff8a1e" />
+            <text x="170" y="158" textLength="430" lengthAdjust="spacingAndGlyphs" fill="url(#g-aqua)" stroke="#04132b" stroke-width="30">AQUA</text>
+            <text x="232" y="286" textLength="430" lengthAdjust="spacingAndGlyphs" fill="url(#g-rush)" stroke="#04132b" stroke-width="30">RUSH</text>
+          </g>
+        </svg>
+      </h1>
+      <p class="tagline" lang="en">Race <i></i> Explore <i></i> Win</p>
+    </div>
+    <p class="slogan">Une expérience de course <em>nautique totalement unique !</em></p>
+    <div class="deck">
+      <div id="modes" class="tabs" role="group" aria-label="Mode de course"></div>
+      <section class="frame rides"><h2 class="tab">Nos véhicules</h2><div id="rides" class="strip" role="group" aria-label="Véhicule"></div></section>
+      <section class="frame places"><h2 class="tab">Des environnements incroyables</h2><div id="maps" role="group" aria-label="Lieu"></div></section>
+      <section class="frame launch"><h2 class="tab">Prêt à relever <em>le défi ?</em></h2>
+        <div id="difficulty" class="chips" role="group" aria-label="Difficulté"></div>
         <button class="go" data-do="race" type="button">Courir</button>
-        <button class="alt" data-do="garage" type="button">Garage</button>
-        <button class="alt" data-do="free" type="button">Conduite libre</button>
-      </div>
+        <div class="row"><button class="alt" data-do="garage" type="button">Garage</button><button class="alt" data-do="free" type="button">Conduite libre</button></div>
+      </section>
     </div>
   </main>
 
   <section id="garage" class="screen on-garage" aria-label="Garage">
-    <div class="panel">
-      <div id="vehicles" class="chips" role="group" aria-label="Véhicule"></div>
-      <h2 id="v-name"></h2>
+    <h2 class="tab">Garage &amp; Personnalisation</h2>
+    <div class="sheet">
+      <h3 id="v-name"></h3>
       <p id="v-text"></p>
-      <div id="stats"></div>
+      <div id="stats" role="group" aria-label="Statistiques"></div>
+      <button id="upgrade" class="go gold" type="button"></button>
       <div id="colors" role="group" aria-label="Couleur"></div>
       <p id="g-note" role="status"></p>
-      <div class="row">
-        <button class="go" data-do="race" type="button">Courir</button>
-        <button class="alt" data-do="home" type="button">Retour</button>
-      </div>
+      <div class="row"><button id="g-race" class="go" data-do="race" type="button">Courir</button><button class="alt" data-do="home" type="button">Retour</button></div>
     </div>
+    <div class="shelf"><button id="prev" type="button" aria-label="Véhicule précédent"></button><div id="vehicles" class="strip" role="group" aria-label="Véhicule"></div><button id="next" type="button" aria-label="Véhicule suivant"></button></div>
   </section>
 
+  <div id="veil" class="on-race on-pause on-home" aria-hidden="true"></div>
   <div id="hud" class="on-race on-pause">
-    <div class="place"><strong id="pos"></strong><span id="lap"></span><span id="clock"></span><span class="coins"><i class="coin"></i><b id="r-coins">0</b></span></div>
-    <div class="speed"><strong id="speed">0</strong><span>km/h</span></div>
+    <div class="place"><b class="tag" id="pos"></b><b class="tag" id="lap"></b><span id="clock"></span><span class="coins"><i class="coin"></i><b id="r-coins">0</b></span></div>
+    <div class="speed"><span>KM/H</span><strong id="speed">0</strong><small id="depth"></small></div>
     <canvas id="map" width="300" height="300" aria-hidden="true"></canvas>
     <div id="arrow" aria-hidden="true"><i></i></div>
+    <ul id="gear">
+      <li><svg aria-hidden="true"><use href="#i-bolt" /></svg><span>Turbo</span><div class="bar turbo"><i id="turbo"></i></div></li>
+      <li id="g-boost"><svg aria-hidden="true"><use href="#i-boost" /></svg><span>Boost</span><b id="boost"></b></li>
+      <li id="g-shield"><svg aria-hidden="true"><use href="#i-shield" /></svg><span>Bouclier</span><b id="shield"></b></li>
+      <li id="g-frenzy"><svg aria-hidden="true"><use href="#i-fish" /></svg><span>Frénésie</span><div class="bar rage"><i id="frenzy"></i></div></li>
+    </ul>
     <div id="center">
       <div id="tags"><b id="surf">Surf</b><b id="draft">Aspiration</b></div>
-      <div class="meter"><div class="bar turbo"><i id="turbo"></i></div><div class="bar drift"><i id="drift"></i></div></div>
+      <div class="meter"><div class="bar drift"><i id="drift"></i></div></div>
       <div id="item"></div>
     </div>
+    <div id="wrong" role="alert"><b>Chemin raté !</b><span>On te remet dans le bon sens</span></div>
+    <div id="danger" role="alert"><b>Requin géant !</b><span id="danger-text"></span></div>
     <div id="count"></div>
+    <div id="zone"></div>
     <div id="toast" role="status"></div>
     <dl id="help">
       <div><dt>Flèches / ZQSD</dt><dd>Piloter</dd></div>
-      <div><dt>Maj en virage</dt><dd>Déraper, puis boost</dd></div>
-      <div><dt>Espace</dt><dd>Sauter ; en l’air : figure</dd></div>
+      <div><dt id="h-drift-k">Maj en virage</dt><dd id="h-drift">Déraper, puis boost</dd></div>
+      <div><dt>Espace</dt><dd id="h-jump">Sauter ; en l’air : figure</dd></div>
       <div><dt>X</dt><dd>Turbo</dd></div>
-      <div><dt>C</dt><dd>Utiliser le bonus</dd></div>
+      <div><dt>C</dt><dd>Utiliser le bonus (fusée, jetpack…)</dd></div>
       <div><dt>R / Échap</dt><dd>Se replacer / pause</dd></div>
     </dl>
     <div id="touch">
@@ -75,7 +119,7 @@
 
   <section id="pause" class="screen on-pause" aria-label="Pause">
     <div class="panel">
-      <h2>Pause</h2>
+      <h2 class="big">Pause</h2>
       <div class="col">
         <button class="go" data-do="resume" type="button">Reprendre</button>
         <button class="alt" data-do="again" type="button">Recommencer</button>
@@ -86,11 +130,12 @@
 
   <section id="results" class="screen on-results" aria-label="Résultats">
     <div class="panel">
-      <h2 id="r-title"></h2>
+      <h2 id="r-title" class="big"></h2>
       <ol id="r-list"></ol>
       <ul id="r-stars"></ul>
-      <p id="r-gain"></p>
+      <div class="progress"><svg class="badge" aria-hidden="true"><use href="#i-badge" /></svg><div><b id="r-level"></b><div class="bar xp"><i id="r-xp"></i><small id="r-xp-text"></small></div><span id="r-gain"></span></div></div>
       <p id="r-unlock"></p>
+      <div id="r-next" class="strip"></div>
       <div class="row">
         <button class="go" data-do="race" type="button">Rejouer</button>
         <button class="alt" data-do="garage" type="button">Garage</button>
@@ -100,6 +145,7 @@
   </section>
 
   <nav id="options"><button id="sound" type="button"></button><button id="quality" type="button"></button></nav>
+  <p id="loading" role="status" hidden>Chargement…</p>
   <output id="fps" hidden></output>
   <p id="rotate">Tourne ton téléphone en paysage pour jouer.</p>
   <p id="error" hidden>Impossible de démarrer la 3D. Mets à jour ton navigateur ou active l'accélération matérielle (WebGL 2), puis recharge la page.</p>

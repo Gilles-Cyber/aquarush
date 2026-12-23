@@ -4,7 +4,7 @@ import type { Controls } from './physics.ts';
 export const isTouch = matchMedia('(pointer: coarse)').matches;
 
 export class Input {
-  readonly state: Controls = { steer: 0, throttle: 0, brake: 0, drift: false, jump: false, turbo: false, item: false };
+  readonly state: Controls = { steer: 0, throttle: 0, brake: 0, drift: false, jump: false, turbo: false, item: false, up: 0 };
   private keys = new Set<string>();
   private touch = { steer: 0, drift: false, jump: false, brake: false, turbo: false, item: false };
   private pad: { id: number; x: number } | null = null;
@@ -47,6 +47,7 @@ export class Input {
     s.jump = on('Space') || this.touch.jump;
     s.turbo = on('KeyX') || this.touch.turbo;
     s.item = on('KeyC') || this.touch.item;
+    s.up = Number(s.jump) - Number(s.drift); // en vol et en plongée : monter, descendre
     return s;
   }
 }
